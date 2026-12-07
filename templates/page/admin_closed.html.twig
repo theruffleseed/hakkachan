@@ -13,7 +13,10 @@
                         Closed dates stay visible on /reserve as “Closed” and cannot be paid for.
                     </p>
                 </div>
-                <a href="{{ path('app_admin') }}" class="text-sm text-charcoal/60 hover:text-charcoal whitespace-nowrap mt-2">← Back to bookings</a>
+                <div class="flex gap-3 whitespace-nowrap mt-2">
+                    <a href="{{ path('app_admin_special') }}" class="text-sm text-charcoal/60 hover:text-charcoal">Special dates</a>
+                    <a href="{{ path('app_admin') }}" class="text-sm text-charcoal/60 hover:text-charcoal">← Back to bookings</a>
+                </div>
             </div>
 
             {% for message in app.flashes('notice') %}
@@ -27,7 +30,7 @@
                   class="flex flex-wrap items-end gap-4 mb-16">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin') }}">
                 <label class="text-sm">
-                    <span class="block mb-1 text-charcoal/70">Close a Friday or Saturday</span>
+                    <span class="block mb-1 text-charcoal/70">Close a seating date</span>
                     <input type="date" name="date" required
                            class="border border-charcoal/25 px-4 py-3 bg-bone">
                 </label>
@@ -49,7 +52,7 @@
                     <tbody>
                         {% for row in dates %}
                             <tr class="border-b border-charcoal/10 align-middle">
-                                <td class="py-4 pr-4">{{ row.date|date('l, j F Y') }}</td>
+                                <td class="py-4 pr-4">{{ row.date|date('l, j F Y') }}{% if row.special %}<span class="block text-xs text-brass-dim">Special date</span>{% endif %}</td>
                                 <td class="py-4 pr-4">
                                     {% if row.closed %}
                                         <span class="text-brass-dim">Closed</span>

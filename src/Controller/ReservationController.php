@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Entity\Reservation;
 use App\Repository\ClosedDateRepository;
+use App\Repository\SpecialDateRepository;
 use App\Reservation\GuestDetails;
 use App\Reservation\Pricing;
 use App\Reservation\SeatingCalendar;
@@ -25,6 +26,7 @@ class ReservationController extends AbstractController
         private readonly string $stripeSecretKey,
         private readonly ReservationRepository $reservations,
         private readonly ClosedDateRepository $closedDates,
+        private readonly SpecialDateRepository $specialDates,
         private readonly EntityManagerInterface $em,
     ) {
     }
@@ -33,7 +35,7 @@ class ReservationController extends AbstractController
     public function index(): Response
     {
         $today = new \DateTimeImmutable('today');
-        $upcoming = SeatingCalendar::upcomingDates($today);
+        $upcoming = SeatingCalendar::upcomingDatesWithSpecial($today, $this->specialDates->futureDatesFrom($today));
         $closedSet = $this->closedDates->closedSetFor($upcoming);
         $dates = [];
         foreach ($upcoming as $date) {
@@ -79,7 +81,7 @@ class ReservationController extends AbstractController
         $today = new \DateTimeImmutable('today');
         $seatingDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $dateInput) ?: null;
         $isValidSeatingDate = $seatingDate
-            && \in_array($seatingDate, SeatingCalendar::upcomingDates($today), false)
+            && \in_array($seatingDate, SeatingCalendar::upcomingDatesWithSpecial($today, $this->specialDates->futureDatesFrom($today)), false)
             && SeatingCalendar::isOpenForBooking($seatingDate, $today);
 
         if (!$isValidSeatingDate || $pax < Pricing::MIN_PAX) {

@@ -42,6 +42,48 @@ final class SeatingCalendarTest extends TestCase
         self::assertCount(8, $dates);
     }
 
+    public function testSpecialDatesAreMergedInChronologicalOrder(): void
+    {
+        $from = new \DateTimeImmutable('2026-09-01');
+        $thursday = new \DateTimeImmutable('2026-09-10'); // outside the Fri/Sat rule
+        $dates = SeatingCalendar::upcomingDatesWithSpecial($from, [$thursday]);
+
+        $formatted = array_map(
+            static fn (\DateTimeImmutable $d): string => $d->format('Y-m-d'),
+            $dates,
+        );
+
+        self::assertContains('2026-09-10', $formatted);
+        self::assertContains('2026-09-04', $formatted); // still has the regular nights
+        self::assertSame($formatted, array_values(array_unique($formatted)));
+        $sorted = $formatted;
+        sort($sorted);
+        self::assertSame($sorted, $formatted);
+    }
+
+    public function testSpecialDatesAreNotDuplicated(): void
+    {
+        $from = new \DateTimeImmutable('2026-09-01');
+        $friday = new \DateTimeImmutable('2026-09-04'); // already a regular night
+
+        $dates = SeatingCalendar::upcomingDatesWithSpecial($from, [$friday, $friday]);
+
+        self::assertCount(
+            \count(SeatingCalendar::upcomingDates($from)),
+            $dates,
+        );
+    }
+
+    public function testSpecialDatesBeforeStartAreIgnored(): void
+    {
+        $from = new \DateTimeImmutable('2026-09-01');
+        $past = new \DateTimeImmutable('2026-08-20');
+
+        $dates = SeatingCalendar::upcomingDatesWithSpecial($from, [$past]);
+
+        self::assertNotContains($past, $dates);
+    }
+
     public function testClosesFridayTwoDaysBefore(): void
     {
         $friday = new \DateTimeImmutable('2026-09-04');

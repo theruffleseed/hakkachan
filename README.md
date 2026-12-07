@@ -28,6 +28,11 @@ php bin/phpunit
 - Bookings close 2 days before the seating (no Wednesday/Thursday booking for
   Friday). Those dates stay in the dropdown, greyed, not selectable.
 - Checkout uses the same rules, so a greyed-out date cannot be paid for.
+- Regular seatings are Fridays and Saturdays. The admin can open extra dates on
+  any weekday at `/admin/special` (a one-off Thursday, say); they show in the
+  dropdown like any other night and are not bound by the 4-week window.
+- Any seating, regular or special, can be closed at `/admin/closed` (time off).
+  Closed dates show as `(Closed)`, greyed, and cannot be paid for.
 
 ## Deploy
 

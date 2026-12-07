@@ -1,0 +1,93 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Special dates — Hakkachan{% endblock %}
+
+{% block body %}
+    <section class="py-24 md:py-28">
+        <div class="max-w-4xl mx-auto px-6">
+            <p class="brand-mark text-xs text-brass mb-6">Admin</p>
+            <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+                <div>
+                    <h1 class="text-4xl md:text-5xl font-light mb-2 text-charcoal">Special dates</h1>
+                    <p class="text-charcoal/60 text-sm">
+                        Extra seatings outside the regular Friday/Saturday schedule — a one-off Thursday, say.
+                        They show on /reserve like any other date.
+                    </p>
+                </div>
+                <div class="flex gap-3 whitespace-nowrap mt-2">
+                    <a href="{{ path('app_admin_closed') }}" class="text-sm text-charcoal/60 hover:text-charcoal">Time off</a>
+                    <a href="{{ path('app_admin') }}" class="text-sm text-charcoal/60 hover:text-charcoal">← Back to bookings</a>
+                </div>
+            </div>
+
+            {% for message in app.flashes('notice') %}
+                <p class="text-sm text-brass-dim mb-4">{{ message }}</p>
+            {% endfor %}
+            {% for message in app.flashes('error') %}
+                <p class="text-sm text-red-700 mb-4">{{ message }}</p>
+            {% endfor %}
+
+            <form method="post" action="{{ path('app_admin_special_add') }}" data-turbo="false"
+                  class="flex flex-wrap items-end gap-4 mb-16">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin') }}">
+                <label class="text-sm">
+                    <span class="block mb-1 text-charcoal/70">Open an extra date (any weekday)</span>
+                    <input type="date" name="date" required
+                           class="border border-charcoal/25 px-4 py-3 bg-bone">
+                </label>
+                <button type="submit" class="bg-brass text-charcoal px-8 py-3 text-sm brand-mark hover:bg-brass-dim transition-colors">
+                    Open date
+                </button>
+            </form>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="text-xs text-charcoal/45 border-b border-charcoal/10">
+                        <tr>
+                            <th class="py-3 pr-4 font-normal">Seating</th>
+                            <th class="py-3 pr-4 font-normal">Type</th>
+                            <th class="py-3 pr-4 font-normal">Status</th>
+                            <th class="py-3 pr-4 font-normal text-right">Paid guests</th>
+                            <th class="py-3 font-normal text-right"><span class="sr-only">Action</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in dates %}
+                            <tr class="border-b border-charcoal/10 align-middle">
+                                <td class="py-4 pr-4">{{ row.date|date('l, j F Y') }}</td>
+                                <td class="py-4 pr-4">
+                                    {% if row.special %}
+                                        <span class="text-brass-dim">Special</span>
+                                    {% else %}
+                                        <span class="text-charcoal/60">Regular</span>
+                                    {% endif %}
+                                </td>
+                                <td class="py-4 pr-4">
+                                    {% if row.closed %}
+                                        <span class="text-brass-dim">Closed</span>
+                                    {% else %}
+                                        <span class="text-charcoal/70">Open</span>
+                                    {% endif %}
+                                </td>
+                                <td class="py-4 pr-4 text-right">{{ row.paidPax }} / {{ capacity }}</td>
+                                <td class="py-4 text-right whitespace-nowrap">
+                                    {% if row.special %}
+                                        <form method="post" action="{{ path('app_admin_special_delete', { date: row.date|date('Y-m-d') }) }}" data-turbo="false" class="inline">
+                                            <input type="hidden" name="_csrf_token" value="{{ csrf_token('admin') }}">
+                                            <button type="submit" class="text-brass hover:underline">Remove</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="text-xs text-charcoal/50 mt-6">
+                Special dates are open for booking immediately. To close one, use
+                <a href="{{ path('app_admin_closed') }}" class="hover:underline">Time off</a>.
+            </p>
+        </div>
+    </section>
+{% endblock %}

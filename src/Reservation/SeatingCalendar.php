@@ -35,6 +35,32 @@ final class SeatingCalendar
         return $dates;
     }
 
+    /**
+     * The regular calendar plus any admin-added special dates (a one-off
+     * Thursday, say). Special dates are explicit admin intent, so they are
+     * not held back by the regular booking window or weekday rule — only by
+     * the cutoff at checkout, same as any other night.
+     *
+     * @param \DateTimeImmutable[] $specialDates
+     *
+     * @return \DateTimeImmutable[] chronological, one entry per day
+     */
+    public static function upcomingDatesWithSpecial(\DateTimeImmutable $from, array $specialDates = []): array
+    {
+        $byDay = [];
+        foreach (self::upcomingDates($from) as $date) {
+            $byDay[$date->format('Y-m-d')] = $date;
+        }
+        foreach ($specialDates as $date) {
+            if ($date >= $from) {
+                $byDay[$date->format('Y-m-d')] = $date;
+            }
+        }
+        ksort($byDay);
+
+        return array_values($byDay);
+    }
+
     public static function isOpenForBooking(\DateTimeImmutable $date, \DateTimeImmutable $from): bool
     {
         return $date >= $from->modify(sprintf('+%d days', self::CUTOFF_DAYS + 1));

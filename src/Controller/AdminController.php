@@ -5,8 +5,10 @@ namespace App\Controller;
 use App\Entity\ClosedDate;
 use App\Entity\MenuItem;
 use App\Entity\Reservation;
+use App\Entity\SpecialDate;
 use App\Repository\ClosedDateRepository;
 use App\Repository\MenuItemRepository;
+use App\Repository\SpecialDateRepository;
 use App\Reservation\GuestDetails;
 use App\Reservation\Pricing;
 use App\Reservation\ReservationNotifier;
@@ -23,6 +25,7 @@ class AdminController extends AbstractController
     public function __construct(
         private readonly ReservationRepository $reservations,
         private readonly ClosedDateRepository $closedDates,
+        private readonly SpecialDateRepository $specialDates,
         private readonly MenuItemRepository $menu,
         private readonly EntityManagerInterface $em,
         private readonly ReservationNotifier $notifier,
@@ -174,8 +177,13 @@ class AdminController extends AbstractController
     public function closed(): Response
     {
         $today = new \DateTimeImmutable('today');
-        $upcoming = SeatingCalendar::upcomingDates($today);
+        $specialDates = $this->specialDates->futureDatesFrom($today);
+        $upcoming = SeatingCalendar::upcomingDatesWithSpecial($today, $specialDates);
         $closedSet = $this->closedDates->closedSetFor($upcoming);
+        $specialSet = [];
+        foreach ($specialDates as $special) {
+            $specialSet[$special->format('Y-m-d')] = true;
+        }
 
         $dates = [];
         foreach ($upcoming as $date) {
@@ -183,6 +191,7 @@ class AdminController extends AbstractController
             $dates[] = [
                 'date' => $date,
                 'closed' => isset($closedSet[$key]),
+                'special' => isset($specialSet[$key]),
                 'paidPax' => $this->reservations->paidPaxForDate($date),
             ];
         }
@@ -203,8 +212,8 @@ class AdminController extends AbstractController
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->request->get('date')) ?: null;
         $today = new \DateTimeImmutable('today');
 
-        if (!$date || !\in_array((int) $date->format('N'), [5, 6], true) || $date < $today) {
-            $this->addFlash('error', 'Pick a future Friday or Saturday to close.');
+        if (!$date || $date < $today || !$this->isSeatingDate($date)) {
+            $this->addFlash('error', 'Pick a future seating date to close.');
 
             return $this->redirectToRoute('app_admin_closed');
         }
@@ -250,6 +259,102 @@ class AdminController extends AbstractController
         }
 
         return $this->redirectToRoute('app_admin_closed');
+    }
+
+    #[Route('/admin/special', name: 'app_admin_special', methods: ['GET'])]
+    public function special(): Response
+    {
+        $today = new \DateTimeImmutable('today');
+        $specialDates = $this->specialDates->futureDatesFrom($today);
+        $upcoming = SeatingCalendar::upcomingDatesWithSpecial($today, $specialDates);
+        $closedSet = $this->closedDates->closedSetFor($upcoming);
+        $specialSet = [];
+        foreach ($specialDates as $date) {
+            $specialSet[$date->format('Y-m-d')] = true;
+        }
+
+        $dates = [];
+        foreach ($upcoming as $date) {
+            $key = $date->format('Y-m-d');
+            $dates[] = [
+                'date' => $date,
+                'special' => isset($specialSet[$key]),
+                'closed' => isset($closedSet[$key]),
+                'paidPax' => $this->reservations->paidPaxForDate($date),
+            ];
+        }
+
+        return $this->render('page/admin_special.html.twig', [
+            'dates' => $dates,
+            'capacity' => SeatingCalendar::CAPACITY_PAX,
+        ]);
+    }
+
+    #[Route('/admin/special', name: 'app_admin_special_add', methods: ['POST'])]
+    public function addSpecialDate(Request $request): Response
+    {
+        $this->isCsrfTokenValid('admin', $request->request->get('_csrf_token'))
+            or throw $this->createAccessDeniedException('Invalid CSRF token.');
+
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $request->request->get('date')) ?: null;
+        $today = new \DateTimeImmutable('today');
+
+        if (!$date || $date < $today) {
+            $this->addFlash('error', 'Pick today or a future date to open.');
+
+            return $this->redirectToRoute('app_admin_special');
+        }
+
+        if (\in_array((int) $date->format('N'), [5, 6], true)) {
+            $this->addFlash('notice', sprintf('%s is already a regular Friday/Saturday seating.', $date->format('D, j M Y')));
+
+            return $this->redirectToRoute('app_admin_special');
+        }
+
+        if ($this->specialDates->isSpecial($date)) {
+            $this->addFlash('notice', sprintf('%s is already open as a special date.', $date->format('D, j M Y')));
+
+            return $this->redirectToRoute('app_admin_special');
+        }
+
+        if ($this->closedDates->isClosed($date)) {
+            $this->addFlash('error', sprintf('%s is closed — reopen it under Time off first.', $date->format('D, j M Y')));
+
+            return $this->redirectToRoute('app_admin_special');
+        }
+
+        $this->em->persist(new SpecialDate($date));
+        $this->em->flush();
+
+        $this->addFlash('notice', sprintf('Opened %s as a special seating.', $date->format('D, j M Y')));
+
+        return $this->redirectToRoute('app_admin_special');
+    }
+
+    #[Route('/admin/special/{date}/delete', name: 'app_admin_special_delete', methods: ['POST'], requirements: ['date' => '\d{4}-\d{2}-\d{2}'])]
+    public function removeSpecialDate(Request $request, string $date): Response
+    {
+        $this->isCsrfTokenValid('admin', $request->request->get('_csrf_token'))
+            or throw $this->createAccessDeniedException('Invalid CSRF token.');
+
+        $seatingDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $date) ?: null;
+        if ($seatingDate) {
+            $special = $this->specialDates->findOneBy(['seatingDate' => $seatingDate]);
+            if ($special) {
+                $this->em->remove($special);
+
+                // A closure on a date we no longer open is dead weight.
+                $closed = $this->closedDates->findOneBy(['seatingDate' => $seatingDate]);
+                if ($closed) {
+                    $this->em->remove($closed);
+                }
+
+                $this->em->flush();
+                $this->addFlash('notice', sprintf('Removed the special seating on %s.', $seatingDate->format('D, j M Y')));
+            }
+        }
+
+        return $this->redirectToRoute('app_admin_special');
     }
 
     #[Route('/admin/menu', name: 'app_admin_menu', methods: ['GET'])]
@@ -336,5 +441,14 @@ class AdminController extends AbstractController
         }
 
         return $this->redirectToRoute('app_admin_menu');
+    }
+
+    /**
+     * A date the restaurant is actually seating guests: a regular Friday or
+     * Saturday, or a special date the admin opened by hand.
+     */
+    private function isSeatingDate(\DateTimeImmutable $date): bool
+    {
+        return \in_array((int) $date->format('N'), [5, 6], true) || $this->specialDates->isSpecial($date);
     }
 }
