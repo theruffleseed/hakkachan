@@ -10,7 +10,11 @@ Push to `main` and GitHub Actions does the whole job:
    commit and smoke-tests it (it will not finish unless the artifact actually
    serves every page in prod).
 2. Uploads the zip to the account home (`/home/hakkacha/hakkachan-deploy.zip`)
-   over FTP.
+   over FTP. **The host rejects cleartext FTP logins** (`421 ... reconnect
+   using TLS`), so the workflow speaks explicit FTPS (`curl --ssl-reqd -k`).
+   `-k` because the shared server's certificate is issued for its canonical
+   name `v1563.securen.net`, not `ftp.hakkachan.my`, and that name can change
+   without notice.
 3. Uploads `public/deploy.php` to `public_html/deploy.php` over FTP. The hook
    that shipped before zip-extract existed ignores `?zip=` and only clears
    cache — Actions can be green while live files never change. Putting the

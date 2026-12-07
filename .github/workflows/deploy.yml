@@ -38,7 +38,10 @@ jobs:
           FTP_PATH: ${{ secrets.FTP_PATH }}
         run: |
           path="${FTP_PATH:-/}/hakkachan-deploy.zip"
-          curl -sS --show-error --fail \
+          # The host rejects cleartext FTP logins ("421 ... reconnect using TLS").
+          # -k because the shared server's certificate is for its canonical name
+          # (v1563.securen.net), not ftp.hakkachan.my.
+          curl -sS --show-error --fail --ssl-reqd -k \
             -u "$FTP_USER:$FTP_PASSWORD" \
             -T hakkachan-deploy.zip "ftp://$FTP_HOST$path"
 
@@ -52,7 +55,7 @@ jobs:
           FTP_PATH: ${{ secrets.FTP_PATH }}
         run: |
           path="${FTP_PATH:-/}/public_html/deploy.php"
-          curl -sS --show-error --fail \
+          curl -sS --show-error --fail --ssl-reqd -k \
             -u "$FTP_USER:$FTP_PASSWORD" \
             -T public/deploy.php "ftp://$FTP_HOST$path"
 
